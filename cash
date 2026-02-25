@@ -1,0 +1,192 @@
+#!/usr/bin/python3
+
+from datetime import date, timedelta
+import yaml
+import argparse
+
+FILE_LOCATION = "/home/capocha/doc/cash.yaml"
+
+######
+parser = argparse.ArgumentParser(prog="cash.py",
+                                 description="Para ver la guita q tenes")
+subparsers = parser.add_subparsers(dest="command")
+mini_parser = subparsers.add_parser("mini",
+                                    description="Solo te dice cuanta plata te queda")
+
+######
+add_parser = subparsers.add_parser("add",
+                                   help="añade plata a alguna cuenta")
+add_parser.add_argument("cuenta",
+                        help="Nombre de cuenta")
+add_parser.add_argument("monto",
+                        help="Cantidad de plata")
+
+######
+set_parser = subparsers.add_parser("set",
+                                   help="Cambia el valor de la cuenta exactamente al del monto que pusiste")
+set_parser.add_argument("cuenta")
+set_parser.add_argument("monto")
+
+######
+remove_parser = subparsers.add_parser("remove",
+                                      help="Descuenta dinero de la cuenta seleccionada")
+remove_parser.add_argument("cuenta")
+remove_parser.add_argument("monto")
+
+######
+debt_parser = subparsers.add_parser("debt",help="Administra las deudas")
+debt_subparsers = debt_parser.add_subparsers(dest="debt_command")
+
+debt_add = debt_subparsers.add_parser("add",help="añade una nueva deuda a una cuenta")
+debt_add.add_argument("cuenta")
+debt_add.add_argument("monto")
+
+debt_pay = debt_subparsers.add_parser("pay",help="Elimina la deuda del índice asignado a la cuenta seleccionada")
+debt_pay.add_argument("cuenta")
+debt_pay.add_argument("index")
+
+#####
+list_parser = subparsers.add_parser("list",
+                                    help="Agregar objetivos de compra")
+list_subparsers = list_parser.add_subparsers(dest="list_command")
+list_add = list_subparsers.add_parser("add",help="añade una nueva cosa a la lista")
+list_add.add_argument("cosa")
+list_add.add_argument("monto")
+
+list_remove = list_subparsers.add_parser("remove",help="quita una cosa de la lista")
+list_remove.add_argument("index")
+
+list_mark = list_subparsers.add_parser("mark",help="marca si se compro o no lo de la lista")
+list_mark.add_argument("index")
+
+######
+args = parser.parse_args()
+######
+
+with open(FILE_LOCATION) as f:
+    data = yaml.safe_load(f)
+
+ultimo = date.fromisoformat(data["dia"])
+hoy = date.today()
+
+data["Cosas"] = sorted(data["Cosas"])
+
+def es_lunes(dia):
+    dias = (7-hoy.weekday()) % 7
+    return dias
+
+def contar_lunes_desde(fecha_inicio: date) -> int:
+    hoy = date.today()
+
+    if fecha_inicio > hoy:
+        return 0
+
+    # primer lunes >= fecha_inicio
+    dias_hasta_lunes = (7 - fecha_inicio.weekday()) % 7
+    primer_lunes = fecha_inicio + timedelta(days=dias_hasta_lunes)
+
+    if primer_lunes > hoy:
+        return 0
+
+    # cantidad de semanas completas
+    return ((hoy - primer_lunes).days // 7) + 1
+
+def ganancia_diaria_naranja(capital, tna=0.21):
+    tea = (1 + tna/12)**12 - 1
+    tasa_diaria = tea / 365
+    return int(capital * tasa_diaria)
+
+def sum(arr):
+    r = 0
+    for i in arr:
+        r = r + i
+    return r
+
+
+def main():
+
+    if args.command == "add":
+        data[args.cuenta]["plata"] += int(args.monto)
+    if args.command == "remove":
+        data[args.cuenta]["plata"] -= int(args.monto)
+    if args.command == "set":
+        data[args.cuenta]["plata"] = int(args.monto)
+    if args.command == "debt" and args.debt_command == "add":
+        data[args.cuenta]["deudas"].append(int(args.monto))
+    if args.command == "debt" and args.debt_command == "pay":
+        if(int(args.index) <= len(data[args.cuenta]["deudas"])-1 and int(args.index)>= 0):
+            data[args.cuenta]["deudas"].pop(int(args.index))
+        else:
+            print("Wrong Index")
+            pass
+    if args.command == "list" and args.list_command == "add":
+        data["Cosas"].append([str(args.cosa),int(args.monto),False])
+    if args.command == "list" and args.list_command == "remove":
+        data["Cosas"].pop(int(args.index)-1)
+    if args.command == "list" and args.list_command == "mark":
+        data["Cosas"][int(args.index)-1][2] = not data["Cosas"][int(args.index)-1][2]
+
+
+    print("Xx  C4Sh ⠗⠧⠸⠆ ⠆ ::")
+    if int(str(hoy - ultimo)[0]) >= 1:
+        for i in range(int(str(hoy - ultimo)[0])):
+            data["NaranjaX"]["plata"] += ganancia_diaria_naranja(data["NaranjaX"]["plata"])
+        data["dia"] = str(date.today())
+    if(es_lunes(hoy) == 0):
+        print("HOY ES LUNES")
+        if (data["NaranjaX"]["ingresos"][0][1] == False):
+            for i in range(contar_lunes_desde(ultimo)):
+                data["NaranjaX"]["plata"] += 80000
+            data["NaranjaX"]["ingresos"][0][1] = True
+    else:
+        print("Faltan "+str(es_lunes(hoy))+" dias para que sea lunes.")
+        data["NaranjaX"]["ingresos"][0][1] = False
+
+    with open(FILE_LOCATION,"w") as f:
+        yaml.safe_dump(data,f,sort_keys=False)
+
+    if args.command in ['add','set','remove','debt','list']:
+        return 0
+
+
+
+    #Todo: Hacer un for que genere el array de cuentas
+    cuentas = [
+        ["NaranjaX     ",data["NaranjaX"]["plata"],data["NaranjaX"]["deudas"],data["NaranjaX"]["ingresos"]],
+        ["Mercado Pablo",data["MercadoPablo"]["plata"],data["MercadoPablo"]["deudas"],data["MercadoPablo"]["ingresos"]],
+        ["Banco Nación ",data["BancoNacion"]["plata"],data["BancoNacion"]["deudas"],data["BancoNacion"]["ingresos"]]
+    ]
+    print("")
+    total = 0
+    for cuenta in cuentas:
+        if(args.command != 'mini'):
+            print(cuenta[0]+"\t \033[32m"+str(cuenta[1])+"\033[0m :: \033[31m"+str(sum(cuenta[2]))+" "+str(cuenta[2])+"\033[0m")
+        total += cuenta[1]
+        for deuda in cuenta[2]:
+            total -= deuda
+    if(args.command != 'mini'):
+        print("-0-","\nLista:")
+        total_gastar = 0
+        incitem = 1
+        for item in data["Cosas"]:
+            if(item[2]):
+                print(str(incitem)+"+ ["+str(item[0])+"] / "+str(item[1]))
+            else:
+                print(str(incitem)+"- "+str(item[0])+" / \033[31m"+str(item[1])+"\033[0m")
+                total_gastar += item[1]
+            incitem += 1
+        print("")
+        print("Total a gastar:\t\033[31m"+str(total_gastar)+"\033[0m")
+        print("-0-")
+        print("Total\t\tGastando todo en la lista:")
+        if total-total_gastar <0:
+            print("\033[32m"+str(total)+"\033[0m"+ "\t\t\033[31m"+str(total-total_gastar)+"\033[0m")
+        if total-total_gastar >=0:
+            print("\033[32m"+str(total)+ "\t\t\033[32m"+str(total-total_gastar)+"\033[0m")
+    else:
+        print("Total: \033[32m"+str(total)+"\033[0m. Quedan comprar "+str(len(data["Cosas"]))+" cosas.")
+
+
+
+if __name__ == "__main__":
+    main()
